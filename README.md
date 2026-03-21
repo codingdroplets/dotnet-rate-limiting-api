@@ -1,14 +1,30 @@
-# dotnet-rate-limiting-api
+# Rate Limiting in ASP.NET Core Web API (.NET 10)
 
-> **Rate Limiting in ASP.NET Core Web API** — A complete, runnable .NET 10 code sample demonstrating all four built-in rate limiting algorithms: Fixed Window, Sliding Window, Token Bucket, and Concurrency Limiter.
+> **All four built-in rate limiting algorithms in one place** — Fixed Window, Sliding Window, Token Bucket, and Concurrency Limiter with real endpoints, integration tests, and HTTP 429 responses done right.
 
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![ASP.NET Core](https://img.shields.io/badge/ASP.NET%20Core-10.0-512BD4)](https://docs.microsoft.com/aspnet/core)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Visit CodingDroplets](https://img.shields.io/badge/Website-codingdroplets.com-blue?style=flat&logo=google-chrome&logoColor=white)](https://codingdroplets.com/)
+[![YouTube](https://img.shields.io/badge/YouTube-CodingDroplets-red?style=flat&logo=youtube&logoColor=white)](https://www.youtube.com/@CodingDroplets)
+[![Patreon](https://img.shields.io/badge/Patreon-Support%20Us-orange?style=flat&logo=patreon&logoColor=white)](https://www.patreon.com/CodingDroplets)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20Us-yellow?style=flat&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/codingdroplets)
+[![GitHub](https://img.shields.io/badge/GitHub-codingdroplets-black?style=flat&logo=github&logoColor=white)](http://github.com/codingdroplets/)
 
 ---
 
-## 🚀 What You'll Learn
+## 🚀 Support the Channel — Join on Patreon
+
+If this sample saved you time, consider joining our Patreon community.
+You'll get **exclusive .NET tutorials, premium code samples, and early access** to new content — all for the price of a coffee.
+
+👉 **[Join CodingDroplets on Patreon](https://www.patreon.com/CodingDroplets)**
+
+Prefer a one-time tip? [Buy us a coffee ☕](https://buymeacoffee.com/codingdroplets)
+
+---
+
+## 🎯 What You'll Learn
 
 - How to configure **all four built-in rate limiting algorithms** in ASP.NET Core
 - How to apply policies per-controller or per-action with `[EnableRateLimiting]`
@@ -19,7 +35,37 @@
 
 ---
 
-## 📋 Rate Limiting Algorithms Covered
+## 🗺️ Architecture Overview
+
+```
+Incoming HTTP Request
+        │
+        ▼
+┌──────────────────────────────────────────────────────┐
+│          ASP.NET Core Middleware Pipeline             │
+│  ┌────────────────────────────────────────────────┐  │
+│  │         app.UseRateLimiter()  ← FIRST          │  │
+│  │  Checks policy for this endpoint               │  │
+│  │                                                │  │
+│  │  ┌─────────────────────────────────────────┐  │  │
+│  │  │  Within limit?                          │  │  │
+│  │  │  YES → forward to controller            │  │  │
+│  │  │  NO  → OnRejected → HTTP 429            │  │  │
+│  │  └─────────────────────────────────────────┘  │  │
+│  └────────────────────────────────────────────────┘  │
+│                                                      │
+│  Controllers annotated with [EnableRateLimiting("x")]│
+└──────────────────────────────────────────────────────┘
+        │                          │
+        ▼                          ▼
+  200 OK Response        429 Too Many Requests
+                         + Retry-After header
+                         + Problem Details JSON
+```
+
+---
+
+## 📋 Rate Limiting Algorithms at a Glance
 
 | Algorithm | Policy Name | Config | Best For |
 |---|---|---|---|
@@ -27,32 +73,6 @@
 | **Sliding Window** | `sliding` | 10 req / 20 s (4 segments) | Smooth burst control |
 | **Token Bucket** | `token` | 8 tokens, refill 2 / 5 s | Burst + steady average |
 | **Concurrency** | `concurrency` | Max 3 concurrent | Protecting slow resources |
-
----
-
-## 🛠 Prerequisites
-
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- Any IDE: Visual Studio 2022+, VS Code, or JetBrains Rider
-
----
-
-## ⚡ Quick Start
-
-```bash
-# Clone the repo
-git clone https://github.com/codingdroplets/dotnet-rate-limiting-api.git
-cd dotnet-rate-limiting-api
-
-# Build
-dotnet build -c Release
-
-# Run the API
-cd RateLimitingApi
-dotnet run
-
-# Open Scalar UI in browser → http://localhost:5289/scalar/v1
-```
 
 ---
 
@@ -80,14 +100,40 @@ dotnet-rate-limiting-api/
 
 ---
 
-## 🔧 How Rate Limiting is Configured
+## 🛠️ Prerequisites
 
-All four policies are registered in `Program.cs` using `AddRateLimiter`:
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- Any IDE: Visual Studio 2022+, VS Code, or JetBrains Rider
+
+---
+
+## ⚡ Quick Start
+
+```bash
+# Clone the repo
+git clone https://github.com/codingdroplets/dotnet-rate-limiting-api.git
+cd dotnet-rate-limiting-api
+
+# Build
+dotnet build -c Release
+
+# Run the API
+cd RateLimitingApi
+dotnet run
+
+# Open Scalar UI → http://localhost:5289/scalar/v1
+```
+
+---
+
+## 🔧 How It Works
+
+### Step 1 — Register All Policies in Program.cs
 
 ```csharp
 builder.Services.AddRateLimiter(options =>
 {
-    // 1. Fixed Window
+    // 1. Fixed Window — 5 requests per 10 seconds
     options.AddFixedWindowLimiter(policyName: "fixed", opt =>
     {
         opt.PermitLimit = 5;
@@ -95,7 +141,7 @@ builder.Services.AddRateLimiter(options =>
         opt.QueueLimit  = 2;
     });
 
-    // 2. Sliding Window
+    // 2. Sliding Window — 10 requests per 20 seconds (4 segments)
     options.AddSlidingWindowLimiter(policyName: "sliding", opt =>
     {
         opt.PermitLimit       = 10;
@@ -104,7 +150,7 @@ builder.Services.AddRateLimiter(options =>
         opt.QueueLimit        = 2;
     });
 
-    // 3. Token Bucket
+    // 3. Token Bucket — 8 tokens, replenish 2 every 5 seconds
     options.AddTokenBucketLimiter(policyName: "token", opt =>
     {
         opt.TokenLimit          = 8;
@@ -114,14 +160,14 @@ builder.Services.AddRateLimiter(options =>
         opt.QueueLimit          = 2;
     });
 
-    // 4. Concurrency Limiter
+    // 4. Concurrency — max 3 simultaneous requests
     options.AddConcurrencyLimiter(policyName: "concurrency", opt =>
     {
         opt.PermitLimit = 3;
         opt.QueueLimit  = 2;
     });
 
-    // Custom 429 response
+    // Custom 429 response with Retry-After header
     options.OnRejected = async (context, ct) =>
     {
         context.HttpContext.Response.StatusCode = 429;
@@ -136,16 +182,14 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 
-// IMPORTANT: UseRateLimiter() before MapControllers()
+// IMPORTANT: UseRateLimiter() must come before MapControllers()
 app.UseRateLimiter();
 ```
 
----
-
-## 🏷️ Applying Policies to Controllers
+### Step 2 — Apply Policies to Controllers
 
 ```csharp
-// Apply a specific policy to all actions in this controller
+// Apply a named policy to all actions in this controller
 [EnableRateLimiting("fixed")]
 public class FixedWindowController : ControllerBase { ... }
 
@@ -161,31 +205,31 @@ public class NoLimitController : ControllerBase { ... }
 ### No Rate Limit
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/nolimit/status` | API status & policy overview |
+| `GET` | `/api/nolimit/status` | API status & policy overview |
 
 ### Fixed Window (5 req / 10 s)
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/fixedwindow/products` | List all products |
-| GET | `/api/fixedwindow/products/{id}` | Get product by ID |
+| `GET` | `/api/fixedwindow/products` | List all products |
+| `GET` | `/api/fixedwindow/products/{id}` | Get product by ID |
 
 ### Sliding Window (10 req / 20 s)
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/slidingwindow/orders` | List all orders |
-| GET | `/api/slidingwindow/orders/{id}` | Get order by ID |
+| `GET` | `/api/slidingwindow/orders` | List all orders |
+| `GET` | `/api/slidingwindow/orders/{id}` | Get order by ID |
 
 ### Token Bucket (8 tokens, +2 per 5 s)
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/tokenbucket/reports` | List all reports |
-| GET | `/api/tokenbucket/reports/{id}` | Get report by ID |
+| `GET` | `/api/tokenbucket/reports` | List all reports |
+| `GET` | `/api/tokenbucket/reports/{id}` | Get report by ID |
 
 ### Concurrency Limiter (max 3 concurrent)
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/concurrency/inventory` | List inventory (simulated slow query) |
-| GET | `/api/concurrency/inventory/{id}` | Get inventory item by ID |
+| `GET` | `/api/concurrency/inventory` | List inventory (simulated slow query) |
+| `GET` | `/api/concurrency/inventory/{id}` | Get inventory item by ID |
 
 ---
 
@@ -195,39 +239,40 @@ public class NoLimitController : ControllerBase { ... }
 dotnet test -c Release
 ```
 
-16 integration tests cover:
-- All five controllers (4 rate-limited + 1 unrestricted)
-- Happy path (200 OK)
-- Not found (404)
-- JSON content-type validation
-- Response envelope structure (`success: true`)
+**16 integration tests** cover all five controllers:
 
----
-
-## 🌐 Interactive API Explorer
-
-Once running, open the **Scalar UI** in your browser:
-
-```
-http://localhost:5289/scalar/v1
-```
-
-The OpenAPI spec is available at:
-
-```
-http://localhost:5289/openapi/v1.json
-```
+| Area | Coverage |
+|------|----------|
+| Happy path | `200 OK` for all controllers |
+| Not found | `404` for all controllers |
+| JSON content-type | Validated on all responses |
+| Response envelope | `success: true` structure verified |
 
 ---
 
 ## 🤔 When to Use Each Algorithm
 
-| Use Case | Algorithm |
+| Use Case | Best Algorithm |
 |---|---|
 | Simple API key / per-IP throttle | Fixed Window |
 | Smooth traffic shaping, no boundary spikes | Sliding Window |
-| Allow short bursts, enforce average rate | Token Bucket |
+| Allow short bursts, enforce an average rate | Token Bucket |
 | Protect expensive DB queries / third-party APIs | Concurrency |
+
+---
+
+## 🌐 Interactive API Explorer
+
+Once running, open **Scalar UI** in your browser:
+
+```
+http://localhost:5289/scalar/v1
+```
+
+OpenAPI JSON spec:
+```
+http://localhost:5289/openapi/v1.json
+```
 
 ---
 
@@ -238,14 +283,20 @@ http://localhost:5289/openapi/v1.json
 
 ---
 
-## 🔗 Links
-
-Visit Now: https://codingdroplets.com
-
-Join our Patreon to Learn & Level Up: https://www.patreon.com/CodingDroplets
-
----
-
 ## 📄 License
 
 This project is licensed under the [MIT License](LICENSE).
+
+---
+
+## 🔗 Connect with CodingDroplets
+
+| Platform | Link |
+|----------|------|
+| 🌐 Website | https://codingdroplets.com/ |
+| 📺 YouTube | https://www.youtube.com/@CodingDroplets |
+| 🎁 Patreon | https://www.patreon.com/CodingDroplets |
+| ☕ Buy Me a Coffee | https://buymeacoffee.com/codingdroplets |
+| 💻 GitHub | http://github.com/codingdroplets/ |
+
+> **Want more samples like this?** [Support us on Patreon](https://www.patreon.com/CodingDroplets) or [buy us a coffee ☕](https://buymeacoffee.com/codingdroplets) — every bit helps keep the content coming!
